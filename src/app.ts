@@ -68,5 +68,12 @@ export async function buildApp() {
   if (config.ENABLE_EVAL) await app.register(evalRoutes);
 
   app.get("/health", async () => ({ status: "ok" }));
+    app.get("/", { schema: { hide: true } }, async () => ({
+    name: "Tomato Live API",
+    description: "Order dispatch and live tracking backend",
+    docs: "/docs",
+    health: "/health",
+    openapi: "/docs/json",
+  }));
   return app;
 }
