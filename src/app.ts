@@ -15,7 +15,8 @@ import { trackingRoutes } from "./modules/tracking/routes.js";
 import { supportRoutes } from "./modules/support/routes.js";
 
 export async function buildApp() {
-    const app = Fastify({
+     const app = Fastify({
+    ignoreTrailingSlash: true,
     logger: process.env.NODE_ENV === "production" ? { level: "warn" } : true,
   });
 
@@ -91,5 +92,6 @@ export async function buildApp() {
 <p>Full flow, architecture and test logins are in the repository README.</p>
 </body></html>`);
   });
+    app.get("/health", { schema: { hide: true } }, async () => ({ status: "ok" }));
   return app;
 }
