@@ -111,7 +111,7 @@ curl -N -H "Authorization: Bearer <customer-token>" https://tomato-live-l7o5.onr
 | G2 | Simulator: 100 moving riders, 300 orders | Done (`scripts/simulate.mjs`) |
 | Bonus | Batching 2 orders on one route | Not done |
 | Bonus | Surge-aware assignment | Not done |
-| Bonus | Rate limiting | Not done yet |
+| Bonus | Rate limiting | Done (per user, Redis)  |
 
 ### Measured result (live deployment, Render free instance)
 
@@ -189,6 +189,21 @@ curl -s -X POST $URL/api/support/ask -H "Authorization: Bearer $CUSTOMER_TOKEN" 
 On Windows PowerShell use `curl.exe`, or just use Swagger at `/docs`. `scripts/smoke-live.mjs` does all of this automatically.
 
 ---
+## Rate limiting
+
+Per user (verified JWT), per IP for anonymous requests, in a fixed 60-second window kept in Redis. Over the limit you get `429` with `Retry-After` and `X-RateLimit-*` headers, in the standard error format. If Redis is unavailable the limiter lets requests through. `/health`, `/docs` and `/api/eval/actors` are exempt.
+
+| Endpoint | Limit per minute | Keyed by |
+|---|---|---|
+| `POST /api/auth/login`, `/register` | 30 | IP |
+| `POST /api/support/ask` | 60 | user |
+| `POST /api/riders/:id/location` | 300 | user |
+| `POST /api/orders` | 1200 | user |
+| `GET /api/orders/:id/track` | 120 | user |
+| `POST /api/payments/webhook` | 3000 | IP |
+| everything else | 6000 (600 if anonymous) | user / IP |
+
+Env: `RATE_LIMIT_ENABLED` (default true), `RATE_LIMIT_SCALE` (multiplies every limit). Try it: send 35 wrong-password logins in a minute and the last ones return 429.
 
 ## Run locally
 
@@ -281,7 +296,7 @@ Dockerfile, docker-entrypoint.sh, docker-compose.yml
 - **Redis is bundled in the container and is disposable.** Postgres holds all durable state and the reaper rebuilds dispatch work from it, but a managed Redis is the right call once there is more than one instance.
 - **Riders poll for offers** (the required `GET /offers` hook). Pushing offers over SSE would cut latency and load.
 - **Fixed delay thresholds** in support/ops. Per-restaurant prep times and a quoted delivery ETA would make them meaningful.
-- **No refunds, no rate limiting yet, JWTs live 7 days with no revocation,** and SSE accepts a token in the query string (it can appear in logs).
+- - **No refunds, JWTs live 7 days with no revocation,** and SSE accepts a token in the query string (it can appear in logs).
 - **Bonus features (batching, surge-aware assignment) are not implemented.**
 
 ---

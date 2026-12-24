@@ -240,6 +240,7 @@ Further guards: the customer's text is treated as untrusted data in the prompt, 
 - JWT with roles `customer`, `restaurant`, `rider`, `admin`. `requireRole(...)` runs in `onRequest`, so authentication happens before body validation (an unauthenticated request with a bad body gets `401`, not `400`).
 - Ownership checks live in the service layer (a restaurant can only change its own orders, a rider only the order assigned to them).
 - Input is validated with JSON Schema (Fastify) and zod. Every failure uses `{ "error": { "code", "message", "details" } }`. Error handlers are registered before any route so every route inherits them.
+- Rate limiting runs as a global `onRequest` hook: per verified user (anonymous requests per IP), one atomic Redis Lua call per request, fail-open if Redis is down.
 
 ## 12. Deployment topology
 
@@ -268,6 +269,7 @@ UptimeRobot pings /health every 5 minutes   <- keeps the free instance awake
 | Payment acceptance | Webhook moves PLACED to ACCEPTED automatically | Restaurant accepts after payment | "Accept only after payment succeeds" is enforced by the system, and the restaurant's own accept call stays a harmless no-op |
 | Support answers | LLM with verification, rules as fallback | LLM only | Free LLM tiers are rate limited, and a wrong status is worse than a plain one |
 | ETA | Straight line x 1.3 at fixed speed | Routing engine | No external dependency, always available, clearly labelled as an estimate |
+| Rate limiting | Fixed window in Redis, per user | Sliding window or token bucket | Simplest atomic implementation. A client can burst up to 2x the limit across a window boundary, which is acceptable for abuse protection. |
 
 ## 14. Failure modes
 
@@ -302,4 +304,4 @@ What changes first as load grows:
 - Reassign orders when a rider goes silent after accepting.
 - Batching two orders on one route and surge-aware assignment (the bonus items).
 - Routing-engine ETAs and per-restaurant prep-time baselines for delay detection.
-- Per-user rate limiting, JWT revocation, and a short-lived token for SSE instead of a query-string token.
+- JWT revocation, and a short-lived token for SSE instead of a query-string token.
