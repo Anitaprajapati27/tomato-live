@@ -36,7 +36,7 @@ node scripts/smoke-live.mjs https://tomato-live-l7o5.onrender.com
 
 | Role | How to get one |
 |---|---|
-| admin | email `admin@tomato.test`, password `<ADMIN_PASSWORD>` (the demo value set on the deployment) |
+| admin | email `admin@tomato.test`, password `ChangeMe12345` (the demo value set on the deployment) |
 | customer / restaurant / rider | `POST /api/eval/actors` creates any number and returns their tokens. Or `POST /api/auth/register` with `role` set to customer, restaurant or rider. |
 
 Webhook secret on the deployment: `whsec_aiopen_r2_test`.
