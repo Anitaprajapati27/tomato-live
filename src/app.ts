@@ -13,10 +13,12 @@ import { riderLocationRoutes } from "./modules/riders/routes.js";
 import { dispatchRoutes } from "./modules/dispatch/routes.js";
 import { trackingRoutes } from "./modules/tracking/routes.js";
 import { supportRoutes } from "./modules/support/routes.js";
+import rateLimitPlugin from "./modules/ratelimit/plugin.js";
 
 export async function buildApp() {
      const app = Fastify({
     ignoreTrailingSlash: true,
+    trustProxy: true,
     logger: process.env.NODE_ENV === "production" ? { level: "warn" } : true,
   });
 
@@ -59,6 +61,7 @@ export async function buildApp() {
   await app.register(swaggerUi, { routePrefix: "/docs" });
 
   await app.register(authPlugin);
+  await app.register(rateLimitPlugin);   
   await app.register(authRoutes);
   await app.register(orderRoutes);
   await app.register(paymentRoutes);
@@ -94,4 +97,5 @@ export async function buildApp() {
   });
     app.get("/health", { schema: { hide: true } }, async () => ({ status: "ok" }));
   return app;
+  
 }

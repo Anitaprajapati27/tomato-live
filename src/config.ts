@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 const schema = z.object({
+  RATE_LIMIT_ENABLED: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+  RATE_LIMIT_SCALE: z.coerce.number().positive().default(1),
   PG_POOL_MAX: z.coerce.number().default(20),
   DISPATCH_RETRY_SECONDS: z.coerce.number().default(3),
   LLM_BASE_URL: z.string().optional(),
