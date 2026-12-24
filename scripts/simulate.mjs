@@ -196,11 +196,13 @@ await Promise.race([Promise.allSettled(flows), sleep(3000)]);
 // ---------- final cross-check against the server ----------
 const recs = [...recById.values()];
 const final = { DELIVERED: 0, PICKED_UP: 0, READY_assigned: 0, READY_waiting: 0, other: 0 };
+const leftovers = [];
 for (let i = 0; i < recs.length; i += 25) {
   await Promise.all(recs.slice(i, i + 25).map(async (rec) => {
     const r = await api("GET", `/api/orders/${rec.id}`, { token: rec.token });
     if (r.status !== 200) { problems.push(`final GET ${rec.id} -> ${r.status}`); return; }
     const o = r.body, by = acceptedBy.get(rec.id);
+    if (["PLACED", "ACCEPTED", "READY"].includes(o.status)) leftovers.push(rec);
     if (o.rider_id && !(by && by.has(o.rider_id))) violations.push(`MISMATCH: order ${rec.id} has rider ${o.rider_id} but accepts were ${by ? [...by] : "none"}`);
     if (!o.rider_id && by) violations.push(`MISMATCH: order ${rec.id} accepted by ${[...by]} but server shows no rider`);
     if (o.status === "DELIVERED") final.DELIVERED++;
@@ -209,6 +211,8 @@ for (let i = 0; i < recs.length; i += 25) {
     else final.other++;
   }));
 }
+await Promise.all(leftovers.map((rec) =>
+  api("POST", `/api/orders/${rec.id}/status`, { token: rec.restToken, body: { status: "CANCELLED" } })));
 
 const waits = recs.filter((r) => r.acceptedAt && r.readyAt).map((r) => (r.acceptedAt - r.readyAt) / 1000);
 const f = (x) => (x === null ? "n/a" : x.toFixed(1) + "s");
