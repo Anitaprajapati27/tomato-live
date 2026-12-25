@@ -141,22 +141,30 @@ console.log("\n-- R3: capacity guard at accept time (4 offers held, capacity 2)"
 }
 
 // ===== R4 =====
-console.log("\n-- R4: accept racing the expiry moment");
+console.log("\n-- R4: accept racing the expiry moment (20 offers, first accept lands around the deadline)");
 {
-  const w = await world(1); const rd = w.riders[0];
-  const id = await newOrder(w);
-  const off = await readyWithOffer(id, rd.id, 0.4);
-  const seq = [];
-  for (let i = 0; i < 14; i++) {
-    const r = await accept(rd, off);
-    seq.push(r.status === 200 ? "ACCEPTED" : (r.body?.error?.code ?? String(r.status)));
-    await sleep(60);
-  }
-  const firstBad = seq.findIndex((x) => x !== "ACCEPTED");
-  const flipped = firstBad >= 0 && seq.slice(firstBad).includes("ACCEPTED");
-  check(`sequence never goes expired -> accepted (${[...new Set(seq)].join(" / ")})`, !flipped && seq.every((x) => x === "ACCEPTED" || x === "OFFER_EXPIRED"), seq);
-  const row = (await db.query("SELECT rider_id FROM orders WHERE id = $1", [id])).rows[0];
-  check("database agrees with what the rider was told", seq.includes("ACCEPTED") === (row.rider_id === rd.id), { seq, row });
+  const w = await world(20);
+  const results = await Promise.all(w.riders.map(async (rd, i) => {
+    const id = await newOrder(w);
+    const ttl = 0.5;
+    const off = await readyWithOffer(id, rd.id, ttl);
+    await sleep(ttl * 1000 * (0.7 + (i / 19) * 0.6)); // from 70% to 130% of the TTL
+    const seq = [];
+    for (let k = 0; k < 4; k++) {
+      const r = await accept(rd, off);
+      seq.push(r.status === 200 ? "ACCEPTED" : (r.body?.error?.code ?? String(r.status)));
+      await sleep(50);
+    }
+    const row = (await db.query("SELECT rider_id FROM orders WHERE id = $1", [id])).rows[0];
+    return { seq, assigned: row.rider_id === rd.id };
+  }));
+  const consistent = results.every(({ seq }) => new Set(seq).size === 1 && ["ACCEPTED", "OFFER_EXPIRED"].includes(seq[0]));
+  const dbAgrees = results.every(({ seq, assigned }) => (seq[0] === "ACCEPTED") === assigned);
+  const nAcc = results.filter((r) => r.seq[0] === "ACCEPTED").length;
+  console.log(`      ${nAcc} offers accepted in time, ${results.length - nAcc} expired first`);
+  check("each offer gives one consistent outcome (never expired then accepted)", consistent, results.map((r) => r.seq));
+  check("database agrees with what each rider was told", dbAgrees, results);
+  check("both outcomes occurred (the test really crosses the deadline)", nAcc > 0 && nAcc < results.length, nAcc);
   await invariants("R4");
 }
 
